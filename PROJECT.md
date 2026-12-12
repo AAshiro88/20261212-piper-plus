@@ -250,3 +250,8 @@ python -m piper_train --dataset-dir work\aligned `
 | 2026-12-12 | 產生 A/B 試聽集：`train\ab\` 下 baseline_tsukuyomi（改版前）+ epoch024 / epoch099 / epoch199 / epoch299 / epoch499（改版後），每個資料夾含 ONNX、config 與同 6 句測試 wav |
 | 2026-12-12 | A/B 匯出踩坑：`CUDA_VISIBLE_DEVICES=""` 在 Windows/PowerShell 會刪除變數（Win32 無空值環境變數），GPU 未被隱藏導致 load_from_checkpoint 權重回 cuda:0、ONNX trace 撞 cpu/cuda 不一致 → 改設 `-1` |
 | 2026-12-12 | A/B 匯出全數完成；新增 `train\TRAINING_REPORT.md`（語料、超參數、A/B 說明、續訓指令、殘留問題、授權提醒）。**待使用者試聽選定最佳 epoch 後交付最終 ONNX**（epoch499 的 ONNX 已就緒於 `train\ab\epoch499\model.onnx`） |
+| 2026-12-12 | **使用者試聽判定：微調結果「聲音完全不像、機械音重，僅 epoch099 較乾淨」**；使用者提議從零訓練，經說明（12.5 分鐘從零訓練 VITS 不成語言）後改走兩步：①零樣本克隆實驗（免訓練）②若不足再從 zs-v1 base（非 tsukuyomi）重訓。診斷：語料混合多角色（露易絲/夏娜/大河等）導致音色平均化、雙重微調放大雜訊、小語料過擬合（199+ 機械音變重）、停用 WavLM 判別器犧牲感知品質 |
+| 2026-12-12 | 使用者選定：目標＝「不分角色，像釘宮就好」；先跑零樣本。下載 zs-v1 bundle（`train\zs\`：base.onnx 40.7MB FP16、campplus.onnx 28.3MB、config.json），新增 `scripts\make_zs_samples.py`：以 CAM++ 從 3 個不同能量型參考音檔（f05_n0027 氣勢／f05_n0001 中性／f05_n0041 輕柔）抽取聲紋，合成 3 參考 × 6 句 = 18 句，輸出 `train\ab\zs_refA|B|C\` |
+| 2026-12-12 | 試聽頁更新為 9 版本（原版＋零樣本×3＋微調×5），零樣本欄排於原版旁供直接對照 |
+| 2026-12-12 | **零樣本試聽判定：參考B（中性）日文「比較正常」，中文不可用**；使用者結論「中日一起的話原版比較好」。診斷：官方文件明載 base「未知說話者轉寫不完全」，日文參考聲紋套到中文音素即崩 |
+| 2026-12-12 | 第二次訓練（照上游 tsukuyomi 配方）：起點改 `train\zs\base.ckpt`（323,378,981 bytes 與官方記錄一致，多說話者→單說話者轉移、自動凍結 DP）、**WavLM 判別器開啟**（batch 4、VRAM 5.2/8GB）、LR 2e-5、500 epochs、checkpoint 每 25 存至 `train\output_base\`；驗證 tsukuyomi 與 base 的音素表完全一致，直接重用 `work\dataset_ft`。腳本 `train\run_train_base.ps1`、log `train\train_base.log`。當前交付策略：純日文用零樣本參考B，中日用原版，待本次訓練 A/B 結果再定 |

@@ -32,9 +32,18 @@ def reconfigure_stdout() -> None:
             pass
 
 
+ZS_LABELS = {
+    "zs_refA": "零樣本-參考A（氣勢）",
+    "zs_refB": "零樣本-參考B（中性）",
+    "zs_refC": "零樣本-參考C（輕柔）",
+}
+
+
 def version_label(folder: str) -> str:
     if folder == "baseline_tsukuyomi":
         return "原版 tsukuyomi"
+    if folder in ZS_LABELS:
+        return ZS_LABELS[folder]
     match = re.fullmatch(r"epoch(\d+)", folder)
     if match:
         return f"epoch {match.group(1)}"
@@ -44,10 +53,12 @@ def version_label(folder: str) -> str:
 def version_sort_key(folder: str) -> tuple[int, int, str]:
     if folder == "baseline_tsukuyomi":
         return (0, 0, folder)
+    if folder in ZS_LABELS:
+        return (1, list(ZS_LABELS).index(folder), folder)
     match = re.fullmatch(r"epoch(\d+)", folder)
     if match:
-        return (1, int(match.group(1)), folder)
-    return (2, 0, folder)
+        return (2, int(match.group(1)), folder)
+    return (3, 0, folder)
 
 
 def collect_versions() -> list[dict]:
