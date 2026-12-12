@@ -245,3 +245,8 @@ python -m piper_train --dataset-dir work\aligned `
 | 2026-12-12 | 改版前基準完成：`train\ab\baseline_tsukuyomi\`（ONNX 38.2MB FP16 + 6 句 wav，zh 用 language_id=2、ja 用 0，noise-scale 0.5） |
 | 2026-12-12 | 訓練踩坑記錄：①PS5.1 `$ErrorActionPreference=Stop` 會把 python stderr 的無害警告（triton not found）當終止錯誤殺掉訓練 → 改 Continue；②`--save-top-k 3` 需配 monitor 指標， Lightning 直接拒絕 → 移除（預設 -1 全存）；③`bf16-mixed` 在第一次 validation 撞 `cuFFT doesn't support BFloat16` → 改 `16-mixed`（上游指南對非 Ada 顯卡的建議值） |
 | 2026-12-12 | 訓練超參數定案（理由見 run_train.ps1 表頭）：`--max_epochs 500 --batch-size 4 --samples-per-speaker 4 --checkpoint-epochs 25 --no-wavlm --base_lr 2e-5 --disable_auto_lr_scaling --ema-decay 0.9995 --max-phoneme-ids 400 --val-every-n-epochs 25 --seed 1234 --validation-split 0.1`，resume_from_checkpoint=tsukuyomi.ckpt（weights-only → strict=False 載入、epoch 從 0 起算） |
+| 2026-12-12 | 量測 batch 4 時 VRAM 僅 2.7GB、GPU 利用率 41%（GPU 餵不飽），調升為 `--batch-size 8 --num-workers 4` 後 VRAM 4.0GB、利用率 74%，epoch 時間約 1.7 分鐘（後段更快） |
+| 2026-12-12 | **訓練正常跑完 500 epochs（exit 0）**，產出 21 個 checkpoint（epoch 24 起每 25 epoch 一個 + last.ckpt，共 19.7GB，位於 `train\output\checkpoints\`）；訓練後段 log 有生成音訊 min/max 超出 ±1 的記錄（VITS 常見，推論時 noise-scale 0.5 可緩解） |
+| 2026-12-12 | 產生 A/B 試聽集：`train\ab\` 下 baseline_tsukuyomi（改版前）+ epoch024 / epoch099 / epoch199 / epoch299 / epoch499（改版後），每個資料夾含 ONNX、config 與同 6 句測試 wav |
+| 2026-12-12 | A/B 匯出踩坑：`CUDA_VISIBLE_DEVICES=""` 在 Windows/PowerShell 會刪除變數（Win32 無空值環境變數），GPU 未被隱藏導致 load_from_checkpoint 權重回 cuda:0、ONNX trace 撞 cpu/cuda 不一致 → 改設 `-1` |
+| 2026-12-12 | A/B 匯出全數完成；新增 `train\TRAINING_REPORT.md`（語料、超參數、A/B 說明、續訓指令、殘留問題、授權提醒）。**待使用者試聽選定最佳 epoch 後交付最終 ONNX**（epoch499 的 ONNX 已就緒於 `train\ab\epoch499\model.onnx`） |

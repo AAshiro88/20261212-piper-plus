@@ -26,7 +26,11 @@ if (-not (Test-Path $Checkpoint)) { throw "checkpoint not found: $Checkpoint" }
 New-Item -ItemType Directory -Force -Path $abDir | Out-Null
 
 $env:PYTHONIOENCODING = "utf-8"
-$env:CUDA_VISIBLE_DEVICES = ""   # export / inference on CPU
+# NOTE: must be "-1", NOT empty string. Windows does not allow empty env vars,
+# so PowerShell deletes the variable and the GPUs stay visible; then
+# load_from_checkpoint (no map_location) restores weights onto cuda:0 and the
+# ONNX trace crashes with a cpu/cuda device mismatch.
+$env:CUDA_VISIBLE_DEVICES = "-1"   # hide all GPUs -> export / inference on CPU
 
 # 1) export checkpoint -> ONNX (FP16, EMA + stochastic, emb_lang unified automatically)
 & $venvPython -m piper_train.export_onnx $Checkpoint (Join-Path $abDir "model.onnx")
