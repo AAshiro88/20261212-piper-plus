@@ -1,7 +1,8 @@
 # ---------------------------------------------------------------------------
 # requirements.txt — 20261212-piper-plus
 #
-# 狀態：規劃中，【尚未安裝】。專案 .venv（Python 3.12.7）目前僅含 pip。
+# 狀態：piper-plus 訓練依賴【尚未安裝】。專案 .venv（Python 3.12.7）已安裝
+#       下方「已安裝」區段的階段二工具（2026-12-12）。
 # 產生方式：手動抄錄自下列來源，非 pip freeze
 #   - GitHub ayutaz/piper-plus tag v2.0.0 的根 pyproject.toml 與 src/python/pyproject.toml
 #   - PyPI piper-plus==2.0.0 / piper-plus-g2p==0.4.0 的 requires_dist
@@ -60,3 +61,9 @@ huggingface-hub>=0.36.2,<1.0
 
 # --- 階段二逐字稿（選用；若改用 20261017-whisper-subs 專案則可移除）--------
 # faster-whisper>=1.2.1
+
+# --- 已安裝（階段二：NVIDIA NVCF 重新辨識工具，2026-12-12 安裝）------------
+# NVIDIA 官方 Riva gRPC 客戶端（MIT，PyPI 發布者 NVIDIA），供 scripts\transcribe_nvcf.py 使用
+nvidia-riva-client==2.29.0
+# 連帶安裝（其依賴）：grpcio==1.86.0、grpcio-tools==1.86.0、protobuf==7.37.0、
+#                    websockets==15.0.1、typing_extensions==4.16.0

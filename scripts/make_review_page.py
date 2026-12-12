@@ -1,13 +1,15 @@
 """由 manifest.jsonl 產生離線試聽頁面（work\\review\\review.html）。
 
 頁面功能：
-  - 逐句播放 work\\wav\\ 內已切好的 WAV（點一下就播該句）
+  - 逐句播放 work\\wav2\\ 內已切好的 WAV（點一下就播該句）
   - 每句可標記「可用 / 不可用 / 跳過」，狀態存於瀏覽器 localStorage
+  - 文字欄位可直接修改；NV 端點重辨文字與原稿不同時顯示「NV 文字」並可一鍵採用
+  - 顯示 check_boundaries.py 的邊界檢查標記（句首句尾有未對應文字的語音等）
   - 顯示進度與統計，可匯出 review_result.json 供後續匯入專案分析
 
 用法：
   .venv\\Scripts\\python.exe scripts\\make_review_page.py
-  完成後用瀏覽器開啟 work\\review\\review.html
+  完成後用瀏覽器開啟 work\\review\\review.html（需本機 HTTP 伺服器，file:// 無法播放媒體）
 """
 
 from __future__ import annotations
@@ -18,9 +20,33 @@ from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = PROJECT_DIR / "work" / "wav2" / "manifest.jsonl"
+NV_ASR_PATH = PROJECT_DIR / "work" / "asr" / "nv_whisper.jsonl"
+BOUNDARY_PATH = PROJECT_DIR / "work" / "asr" / "boundary_check.json"
 OUTPUT_PATH = PROJECT_DIR / "work" / "review" / "review.html"
 
 STATUS_LABEL = {"pass": "pass", "flag": "flag", "reject": "reject"}
+
+# 比對 NV 異文時忽略的標點與空白（NV 會在標點後加空格，不視為差異）
+_STRIP_CHARS = " \u3000、，。．！？!?,.…‥「」『』（）()・"
+_STRIP_TABLE = str.maketrans("", "", _STRIP_CHARS)
+
+
+def load_jsonl_map(path: Path) -> dict:
+    """讀 jsonl 為 {id: 列}；檔案不存在時回空 dict。"""
+    if not path.is_file():
+        return {}
+    result = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            row = json.loads(line)
+            if row.get("id"):
+                result[row["id"]] = row
+    return result
+
+
+def normalized(text: str) -> str:
+    """去標點與空白後的字串，用於判斷兩份逐字稿是否實質不同。"""
+    return (text or "").translate(_STRIP_TABLE)
 
 
 def build_rows() -> list[dict]:
@@ -29,25 +55,36 @@ def build_rows() -> list[dict]:
         for line in MANIFEST_PATH.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]
+    nv_rows = load_jsonl_map(NV_ASR_PATH)
+    boundary = {}
+    if BOUNDARY_PATH.is_file():
+        boundary = json.loads(BOUNDARY_PATH.read_text(encoding="utf-8"))
     items = []
     for row in rows:
         if row["status"] == "reject":
             continue  # 已排除，不進入試聽
-        items.append(
-            {
-                "id": row["id"],
-                "status": STATUS_LABEL[row["status"]],
-                "file": row["file"],
-                "start": row["start"],
-                "end": row["end"],
-                "dur": row["duration_s"],
-                "text": row["text"],
-                "peak": row.get("peak_dbfs") if row.get("peak_dbfs") is not None else "-",
-                "energy": row.get("energy_std_db") if row.get("energy_std_db") is not None else "-",
-                "nospeech": row.get("no_speech_prob"),
-                "reasons": row.get("reasons", []),
-            }
-        )
+        item = {
+            "id": row["id"],
+            "status": STATUS_LABEL[row["status"]],
+            "file": row["file"],
+            "start": row["start"],
+            "end": row["end"],
+            "dur": row["duration_s"],
+            "text": row["text"],
+            "peak": row.get("peak_dbfs") if row.get("peak_dbfs") is not None else "-",
+            "energy": row.get("energy_std_db") if row.get("energy_std_db") is not None else "-",
+            "nospeech": row.get("no_speech_prob"),
+            "reasons": row.get("reasons", []),
+        }
+        # NV（NVIDIA 端點）重新辨識的文字：僅在與本機稿實質不同時帶入頁面
+        nv_text = (nv_rows.get(row["id"]) or {}).get("text")
+        if nv_text and normalized(nv_text) != normalized(row["text"]):
+            item["nv_text"] = nv_text
+        # 邊界自動檢查（check_boundaries.py）的標記
+        flags = (boundary.get(row["id"]) or {}).get("flags") or []
+        if flags:
+            item["bflags"] = flags
+        items.append(item)
     items.sort(key=lambda r: (r["file"], r["start"]))
     return items
 
@@ -85,6 +122,9 @@ def render(items: list[dict]) -> str:
   .text-input:focus {{ outline:2px solid #1f6feb; border-color:#1f6feb; }}
   .text-input.edited {{ background:#fffbea; border-color:#d4a72c; }}
   .orig {{ font-size:12px; color:#8a6d1a; margin-top:3px; }}
+  .nv {{ font-size:12px; color:#0b5394; margin-top:3px; display:flex; align-items:center; gap:6px; }}
+  .nv .adopt-nv {{ flex-shrink:0; font-size:12px; padding:1px 8px; }}
+  .bflags {{ font-size:12px; color:#b35900; margin-top:3px; }}
   .reasons {{ font-size:12px; color:#8a6d1a; margin-top:3px; }}
   .controls {{ display:flex; gap:6px; flex-shrink:0; }}
   .controls button {{ min-width:56px; }}
@@ -104,6 +144,7 @@ def render(items: list[dict]) -> str:
     <span class="stat" id="count-ng">不可用 0</span>
     <span class="stat" id="count-skip">跳過 0</span>
     <span class="stat" id="count-text">文字已改 0</span>
+    <span class="stat" id="count-nv">NV 異文 0</span>
     <button class="primary" id="exportBtn">匯出 review_result.json</button>
     <button id="resetBtn">清除全部標記</button>
     <button id="filterBtn">只顯示未標記</button>
@@ -113,7 +154,10 @@ def render(items: list[dict]) -> str:
   <div class="hint">
     聽的時候判斷三件事：<b>1) 說話人是不是釘宮理恵本人</b>（旁白主持人是另一人，要標不可用）；
     <b>2) 有沒有 BGM／音效</b>（有的話會被學進音色）；<b>3) 文字與聲音是否相符</b>（逐字稿是機器聽寫，
-    常有錯字、漏字、斷句錯誤）。文字欄位可直接修改，改過的會以黃底顯示並保留原稿，匯出時一併輸出。
+    常有錯字、漏字、斷句錯誤）。文字欄位可直接修改，改過的會以黃底顯示並保留原稿，匯出時一併輸出。<br>
+    <b>NV 文字</b>＝NVIDIA 免費端點（whisper-large-v3）重新辨識的結果，與原稿實質不同時才顯示；
+    兩邊各有錯漏，<b>以你聽到的為準</b>，相符才按「採用 NV」。橘色 ✂ 為自動邊界檢查：句首／句尾有
+    「有聲音但文字沒寫到」的段落或多餘靜音，聽的時候特別注意這些位置。
     標記與文字修改會存在瀏覽器，完成後按「匯出」把 JSON 存到 <code>work\\review\\</code> 資料夾。
   </div>
   <div id="list"></div>
@@ -193,6 +237,25 @@ function render() {{
     orig.hidden = !edited;
     slot.appendChild(input);
     slot.appendChild(orig);
+    if (item.bflags) {{
+      const bf = document.createElement("div");
+      bf.className = "bflags";
+      bf.textContent = "✂ 邊界檢查：" + item.bflags.join("、");
+      slot.appendChild(bf);
+    }}
+    if (item.nv_text) {{
+      const nv = document.createElement("div");
+      nv.className = "nv";
+      const label = document.createElement("span");
+      label.textContent = "NV 文字：" + item.nv_text;
+      nv.appendChild(label);
+      const adopt = document.createElement("button");
+      adopt.className = "adopt-nv";
+      adopt.dataset.id = item.id;
+      adopt.textContent = "採用 NV";
+      nv.appendChild(adopt);
+      slot.appendChild(nv);
+    }}
     list.appendChild(row);
   }}
 
@@ -208,18 +271,20 @@ function render() {{
 }}
 
 function updateCounts() {{
-  let ok = 0, ng = 0, skip = 0, done = 0, editedText = 0;
+  let ok = 0, ng = 0, skip = 0, done = 0, editedText = 0, nvDiff = 0;
   for (const item of ITEMS) {{
     const m = marks[item.id];
     if (m === "ok") ok++; else if (m === "ng") ng++; else if (m === "skip") skip++;
     if (m) done++;
     if (texts[item.id] !== undefined && texts[item.id] !== item.text) editedText++;
+    if (item.nv_text) nvDiff++;
   }}
   document.getElementById("progress").textContent = `已標記 ${{done}} / ${{ITEMS.length}}`;
   document.getElementById("count-ok").textContent = "可用 " + ok;
   document.getElementById("count-ng").textContent = "不可用 " + ng;
   document.getElementById("count-skip").textContent = "跳過 " + skip;
   document.getElementById("count-text").textContent = "文字已改 " + editedText;
+  document.getElementById("count-nv").textContent = "NV 異文 " + nvDiff;
 }}
 
 document.getElementById("list").addEventListener("input", (e) => {{
@@ -236,6 +301,18 @@ document.getElementById("list").addEventListener("input", (e) => {{
   const orig = target.parentElement.querySelector(".orig");
   if (orig) orig.hidden = !edited;
   updateCounts();
+}});
+
+document.getElementById("list").addEventListener("click", (e) => {{
+  const btn = e.target.closest(".adopt-nv");
+  if (!btn) return;
+  const item = itemById(btn.dataset.id);
+  if (!item || item.nv_text === undefined) return;
+  const row = btn.closest(".row");
+  const input = row ? row.querySelector(".text-input") : null;
+  if (!input) return;
+  input.value = item.nv_text;
+  input.dispatchEvent(new Event("input", {{ bubbles: true }}));
 }});
 
 document.getElementById("exportBtn").onclick = () => {{

@@ -223,3 +223,14 @@ python -m piper_train --dataset-dir work\aligned `
 | 2026-12-12 | 新增 `scripts\resegment.py`：以 word 時間戳重切句子（v1 235 句 → v2 134 句），產物放 `work\wav2\`（保留 `work\wav\` 供對照） |
 | 2026-12-12 | 修正重切分組上限未扣除邊界 padding，導致 25 句被誤判「過長 >10s」丟棄的問題（新增 `GROUP_MAX_DUR=9.4`） |
 | 2026-12-12 | 重切後標記映射：v2 129 句中 ok 112 / ng 9 / 未標記 8，2 處文字修正已帶入 |
+| 2026-12-12 | 專案 `.venv` 安裝 `nvidia-riva-client==2.29.0`（NVIDIA 官方、MIT）及其依賴 grpcio/protobuf/websockets，同步更新 `requirements.txt` |
+| 2026-12-12 | 探測 NVCF 免費端點：支援日文的 whisper-large-v3 與 parakeet-1.1b-multilingual 僅提供 gRPC（HTTP 一律 500）；parakeet-tdt-0.6b 有 HTTP 但不支援日文；nemotron-asr-streaming 各參數組合皆被拒（type=online 未部署） |
+| 2026-12-12 | 新增 `scripts\transcribe_nvcf.py`：以 gRPC（whisper-large-v3, ja-JP）重辨 129 句全數成功（67s），輸出 `work\asr\nv_whisper.jsonl`；該端點不回傳詞級時間戳 |
+| 2026-12-12 | 品質比對：NV 文字與本機 whisper 僅 10 句相同；NV 有 64 句明顯較短、1 句「あああ…」重複幻覺，但部分句子（如 f03_n0016）明顯較佳 → 不自動採用，改於試聽頁並列由使用者逐句判斷 |
+| 2026-12-12 | 新增 `scripts\check_boundaries.py`：能量起訖 vs 本機逐字稿 word 時間戳，產出 `work\asr\boundary_check.json`；門檻含「峰值 -15dB」上限修正，避免 BGM 均勻句被誤判完全靜音 |
+| 2026-12-12 | 邊界檢查結果：句首有未對應文字的語音 13 句（最大 +3.99s）、句尾 11 句（最大 +6.40s）、句首多餘靜音 3 句、句尾多餘靜音 9 句、找不到字詞時間戳 7 句 |
+| 2026-12-12 | 試聽頁 v3：顯示 NV 異文（119 句）與「採用 NV」按鈕、邊界檢查 ✂ 標記（39 句）、計數「NV 異文 N」；採用／還原功能已驗證不影響既有標記 |
+| 2026-12-12 | 使用者提供 `D:\claudeFile\kugimiya-rainbow-fart`（VSCode 彩虹屁語音包，來源為網易雲合集 id=426850381）；評估：60 檔 MP3 192kbps/44.1kHz 共 2.96 分鐘，檔名即日文台詞＋resource.csv 日中對照（人工整理稿），抽 4 檔以本機 large-v3 驗證四抽四中，能量動態 17–41dB 無 BGM 跡象、無溢位，時長 0.6–6.2s 全在訓練區間 |
+| 2026-12-12 | 使用者同意併入。新增 `scripts\prepare_rf.py`：MP3 → 22050Hz 單聲道 → 峰值正規化 → 量測 → 追加 manifest（來源包人工切句，不做 ASR 不重切）；產出 `f05_n0001–n0060`，58 句 2.94 分鐘，2 句過短（<1s）reject |
+| 2026-12-12 | `check_boundaries.py` 與 `transcribe_nvcf.py` 加防呆：僅處理 resegment（mapping 有登記）的句子，f05 人工稿來源略過 |
+| 2026-12-12 | 試聽頁更新為 187 句：f05 區塊 58 句，flag 為資訊性提示（來源母帶峰值較熱、5 句動態平坦疑似氣聲台詞而非 BGM），實際可用性由使用者試聽判定 |

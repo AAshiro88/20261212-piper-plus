@@ -24,6 +24,7 @@ import riva.client
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 WAV_DIR = PROJECT_DIR / "work" / "wav2"
 MANIFEST = WAV_DIR / "manifest.jsonl"
+MAPPING_PATH = WAV_DIR / "mapping.json"
 OUT_DIR = PROJECT_DIR / "work" / "asr"
 OUT_PATH = OUT_DIR / "nv_whisper.jsonl"
 AUTH_JSON = Path(r"C:\Users\ayore\.local\share\opencode\auth.json")
@@ -130,12 +131,23 @@ def main() -> int:
         return 1
 
     targets = []
+    # 只重辨 resegment 產生的句子（mapping 有登記者）；
+    # 其他來源（如 f05 rainbow-fart）文字為人工整理稿，不需要 NV 重辨
+    mapping_ids = (
+        set(json.loads(MAPPING_PATH.read_text(encoding="utf-8")).keys())
+        if MAPPING_PATH.is_file()
+        else set()
+    )
     for line in MANIFEST.read_text(encoding="utf-8").splitlines():
         if not line.strip():
             continue
         row = json.loads(line)
         if row.get("id"):
             targets.append(row["id"])
+    skipped = [clip_id for clip_id in targets if clip_id not in mapping_ids]
+    targets = [clip_id for clip_id in targets if clip_id in mapping_ids]
+    if skipped:
+        print(f"[略過] 非 resegment 來源 {len(skipped)} 句（文字為人工稿，不重辨）")
 
     done = load_done_ids()
     todo = [clip_id for clip_id in targets if clip_id not in done]
