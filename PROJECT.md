@@ -217,3 +217,9 @@ python -m piper_train --dataset-dir work\aligned `
 | 2026-12-12 | 建立 `scripts\`、`work\raw_copy\`、`work\transcript\`，複製語料副本並以 SHA256 驗證 |
 | 2026-12-12 | 以 whisper-subs 環境 + 本機 large-v3 離線完成日文逐字稿（未下載任何模型） |
 | 2026-12-12 | 完成轉 22050 Hz 單聲道 16-bit、依逐字稿切句、峰值正規化與品質量測（235 句，pass 33 / flag 170 / reject 32） |
+| 2026-12-12 | 試聽頁 `work\review\review.html` 加入文字即時修改（localStorage 存 `texts`，匯出一併輸出） |
+| 2026-12-12 | `file://` 無法載入媒體（`net::ERR_FAILED`），改以本機 HTTP 伺服器 `127.0.0.1:8765` 提供 `work\` |
+| 2026-12-12 | 使用者完成 v1 試聽標記：200/203 句、2 處文字修正，存於 `work\review\review_result.json` |
+| 2026-12-12 | 新增 `scripts\resegment.py`：以 word 時間戳重切句子（v1 235 句 → v2 134 句），產物放 `work\wav2\`（保留 `work\wav\` 供對照） |
+| 2026-12-12 | 修正重切分組上限未扣除邊界 padding，導致 25 句被誤判「過長 >10s」丟棄的問題（新增 `GROUP_MAX_DUR=9.4`） |
+| 2026-12-12 | 重切後標記映射：v2 129 句中 ok 112 / ng 9 / 未標記 8，2 處文字修正已帶入 |
