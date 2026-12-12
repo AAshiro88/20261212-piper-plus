@@ -234,3 +234,14 @@ python -m piper_train --dataset-dir work\aligned `
 | 2026-12-12 | 使用者同意併入。新增 `scripts\prepare_rf.py`：MP3 → 22050Hz 單聲道 → 峰值正規化 → 量測 → 追加 manifest（來源包人工切句，不做 ASR 不重切）；產出 `f05_n0001–n0060`，58 句 2.94 分鐘，2 句過短（<1s）reject |
 | 2026-12-12 | `check_boundaries.py` 與 `transcribe_nvcf.py` 加防呆：僅處理 resegment（mapping 有登記）的句子，f05 人工稿來源略過 |
 | 2026-12-12 | 試聽頁更新為 187 句：f05 區塊 58 句，flag 為資訊性提示（來源母帶峰值較熱、5 句動態平坦疑似氣聲台詞而非 BGM），實際可用性由使用者試聽判定 |
+| 2026-12-12 | **使用者決定跳過人工複聽直接開訓**（「我好懶得聽，你直接訓練好了」）。訓練集組成：v2 映射 ok 112 句 + rainbow-fart 58 句 = **170 句 / 12.51 分鐘**；排除 ng 9、未標記 8、reject 7。風險已告知：文字殘留 whisper 錯字、合併句邊界未複聽，成品可能有零星發音錯誤，先訓後聽再迭代 |
+| 2026-12-12 | 關閉試聽伺服器（port 8765 PID 17328）並刪除暫存啟動腳本 |
+| 2026-12-12 | 安裝訓練依賴成功（torch 2.11.0+cu128、pytorch-lightning 2.6.6、piper-train 2.0.0 wheel、pyopenjtalk-plus 0.4.1.post10 等，全數裝入 `.venv`）；CUDA 可用、RTX 3050 capability (8,6)、monotonic_align 可 import |
+| 2026-12-12 | 下載起點模型 `train\tsukuyomi.ckpt`（319MB，weights-only 無 optimizer 狀態）+ `tsukuyomi_config.json`（173 音素、multilingual、6 語言、num_speakers=1、22050Hz） |
+| 2026-12-12 | 新增 `scripts\build_train_set.py`：依標記選句、複製 WAV、產 `work\dataset_raw\metadata.csv`（id｜text）+ selection.json 追溯檔 |
+| 2026-12-12 | 前處理：`piper_train.preprocess --language ja`（pyopenjtalk 65 音素 + 能量 VAD）170/170 成功 → `work\dataset_prep` |
+| 2026-12-12 | 音素對齊：抓官方 `train\prepare_single_speaker_finetune.py`（master 版，v2.0.0 tag 無此檔），修一處 v2.0.0 前處理寫 `language_id: null` 未被處理的問題（null 視同 0=ja），對齊到 173 音素 → `work\dataset_ft`（170 句） |
+| 2026-12-12 | 新增 `train\run_train.ps1`（獨立訓練腳本 + log + 續訓參數）與 `train\export_and_test.ps1`（匯出 ONNX + 合成 6 句固定測試句，句子放 UTF-8 `test_sentences.json` 避免 PS5.1 無 BOM 亂碼） |
+| 2026-12-12 | 改版前基準完成：`train\ab\baseline_tsukuyomi\`（ONNX 38.2MB FP16 + 6 句 wav，zh 用 language_id=2、ja 用 0，noise-scale 0.5） |
+| 2026-12-12 | 訓練踩坑記錄：①PS5.1 `$ErrorActionPreference=Stop` 會把 python stderr 的無害警告（triton not found）當終止錯誤殺掉訓練 → 改 Continue；②`--save-top-k 3` 需配 monitor 指標， Lightning 直接拒絕 → 移除（預設 -1 全存）；③`bf16-mixed` 在第一次 validation 撞 `cuFFT doesn't support BFloat16` → 改 `16-mixed`（上游指南對非 Ada 顯卡的建議值） |
+| 2026-12-12 | 訓練超參數定案（理由見 run_train.ps1 表頭）：`--max_epochs 500 --batch-size 4 --samples-per-speaker 4 --checkpoint-epochs 25 --no-wavlm --base_lr 2e-5 --disable_auto_lr_scaling --ema-decay 0.9995 --max-phoneme-ids 400 --val-every-n-epochs 25 --seed 1234 --validation-split 0.1`，resume_from_checkpoint=tsukuyomi.ckpt（weights-only → strict=False 載入、epoch 從 0 起算） |

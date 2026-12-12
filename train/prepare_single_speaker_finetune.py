@@ -56,7 +56,9 @@ def prepare(source: Path, base_config: Path, output: Path) -> int:
         prosody = entry.get("prosody_features")
         if prosody is not None and len(prosody) != len(remapped):
             raise ValueError(f"Line {number}: prosody length differs from phoneme IDs")
-        language = old_languages.get(entry.get("language_id", 0))
+        # NOTE: v2.0.0 preprocess writes "language_id": null for single-language
+        # datasets; treat explicit null the same as a missing key (0 = default).
+        language = old_languages.get(entry.get("language_id") or 0)
         if language not in new_languages:
             raise ValueError(
                 f"Line {number}: language {language!r} is absent from the base"

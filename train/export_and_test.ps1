@@ -5,6 +5,10 @@
 #   powershell -ExecutionPolicy Bypass -File export_and_test.ps1 -Checkpoint <path.ckpt> -Name <folder name>
 # Output:
 #   train\ab\<Name>\*.wav + model.onnx + config.json
+#
+# NOTE: this script is ASCII-only on purpose. Windows PowerShell 5.1 reads BOM-less
+# files as ANSI, so the CJK test sentences live in test_sentences.json (UTF-8)
+# and are loaded with an explicit encoding.
 
 param(
     [Parameter(Mandatory = $true)][string]$Checkpoint,
@@ -16,6 +20,7 @@ $project = Split-Path -Parent $PSScriptRoot
 $venvPython = Join-Path $project ".venv\Scripts\python.exe"
 $abDir = Join-Path $project ("train\ab\" + $Name)
 $tsukuyomiConfig = Join-Path $project "train\tsukuyomi_config.json"
+$sentencesFile = Join-Path $project "train\test_sentences.json"
 
 if (-not (Test-Path $Checkpoint)) { throw "checkpoint not found: $Checkpoint" }
 New-Item -ItemType Directory -Force -Path $abDir | Out-Null
@@ -31,29 +36,30 @@ $configSource = Join-Path $abDir "model.onnx.json"
 if (-not (Test-Path $configSource)) { Copy-Item $tsukuyomiConfig (Join-Path $abDir "config.json") }
 else { Copy-Item $configSource (Join-Path $abDir "config.json") }
 
-# 2) synthesize the 6 fixed test sentences
-$sentences = @(
-    @{ lang = "zh"; text = "你好，我是大肥魚，今天也要吃白飯。" },
-    @{ lang = "zh"; text = "早安，今天的天氣很好，我們一起出門吧。" },
-    @{ lang = "zh"; text = "這個問題有點難，讓我想一下。" },
-    @{ lang = "ja"; text = "こんにちは、大肥魚です。今日もご飯を食べます。" },
-    @{ lang = "ja"; text = "おはよう、今日はいい天気ですね。" },
-    @{ lang = "ja"; text = "その問題はちょっと難しいです。考えさせてください。" }
-)
+# 2) load test sentences (UTF-8 JSON, not embedded here - see NOTE above)
+$raw = [IO.File]::ReadAllText($sentencesFile, [Text.Encoding]::UTF8)
+$sentences = $raw | ConvertFrom-Json
 
+# 3) synthesize each sentence
+# note: infer_onnx has no --output-filename flag; it writes a generated name
+# into --output-dir, so we use a temp dir per sentence and rename the result.
 $index = 1
 foreach ($s in $sentences) {
-    $outName = "{0}_test{1}.wav" -f $Name, $index
+    $tmpDir = Join-Path $abDir ("_tmp" + $index)
+    New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
     & $venvPython -m piper_train.infer_onnx `
         --model (Join-Path $abDir "model.onnx") `
         --config (Join-Path $abDir "config.json") `
-        --output-dir $abDir `
-        --output-filename $outName `
+        --output-dir $tmpDir `
         --text $s.text `
         --language $s.lang `
         --speaker-id 0 `
         --noise-scale 0.5
     if ($LASTEXITCODE -ne 0) { throw ("inference failed: " + $s.text) }
+    $produced = Get-ChildItem -Path $tmpDir -Filter *.wav | Select-Object -First 1
+    if ($null -eq $produced) { throw ("no wav produced for sentence " + $index) }
+    Move-Item $produced.FullName (Join-Path $abDir ("{0}_test{1}.wav" -f $Name, $index)) -Force
+    Remove-Item $tmpDir -Recurse -Force
     $index++
 }
 

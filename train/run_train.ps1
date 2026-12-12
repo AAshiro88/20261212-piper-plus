@@ -7,9 +7,13 @@
 #
 # Key hyper-parameters (each deviation from upstream template is documented in PROJECT.md):
 #   --base_lr 2e-5 --disable_auto_lr_scaling : conservative fine-tune LR (spec: 1e-5 ~ 2e-5)
-#   --batch-size 4                            : upstream Template B value for small datasets
+#   --batch-size 8                            : raised from upstream Template B's 4 after measuring
+#                                               2.7GB/8GB VRAM + 41% GPU util at batch 4 (GPU starved)
 #   --no-wavlm                                : 8GB VRAM; WavLM discriminator needs 1-2GB extra
-#   --precision bf16-mixed                    : RTX 3050 is Ampere (sm_86), native BF16
+#   --precision 16-mixed                      : bf16-mixed crashed at validation (cuFFT
+#                                               rejects BFloat16 STFT on this torch/CUDA);
+#                                               upstream guide lists 16-mixed for pre-Ada GPUs
+#   --validation-split 0.1                    : spec requires 90/10 train/val split
 #   --max_epochs 500                          : same as the base model's own fine-tune
 #   --checkpoint-epochs 25 / val 25           : frequent checkpoints for A/B listening + rollback
 
@@ -17,7 +21,10 @@ param(
     [string]$Resume = ""
 )
 
-$ErrorActionPreference = "Stop"
+# NOTE: must stay "Continue" - with "Stop", PowerShell 5.1 treats any stderr
+# line from the native python process (e.g. harmless "triton not found"
+# warning) as a terminating NativeCommandError and kills the training run.
+$ErrorActionPreference = "Continue"
 $project = Split-Path -Parent $PSScriptRoot
 $venvPython = Join-Path $project ".venv\Scripts\python.exe"
 $dataset = Join-Path $project "work\dataset_ft"
@@ -36,19 +43,20 @@ $trainArgs = @(
     "--dataset-dir", $dataset,
     "--prosody-dim", "16",
     "--accelerator", "gpu", "--devices", "1",
-    "--precision", "bf16-mixed",
+    "--precision", "16-mixed",
     "--max_epochs", "500",
-    "--batch-size", "4",
+    "--batch-size", "8",
     "--samples-per-speaker", "4",
     "--checkpoint-epochs", "25",
-    "--save-top-k", "3",
     "--quality", "medium",
+    "--no-wavlm",
+    "--validation-split", "0.1",
     "--base_lr", "2e-5", "--disable_auto_lr_scaling",
     "--ema-decay", "0.9995",
     "--max-phoneme-ids", "400",
     "--val-every-n-epochs", "25",
     "--audio-log-epochs", "25",
-    "--num-workers", "2",
+    "--num-workers", "4",
     "--seed", "1234",
     "--default_root_dir", $outputDir
 )
