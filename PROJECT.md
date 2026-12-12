@@ -13,12 +13,13 @@
 D:\claudeFile\20261212-piper-plus\
 ├── voice\                 # 原始語料（唯讀：禁止刪除、修改、覆寫）
 ├── .venv\                 # 專案 Python 環境（見第 3 節）
-├── scripts\               # 前處理、訓練、匯出腳本（.py / .ps1），尚未建立
-├── work\                  # 所有處理產物，尚未建立
-│   ├── raw_copy\          # 語料唯讀複本（原檔只讀，處理一律在這裡做）
-│   ├── wav\               # 22050 Hz / mono / 16-bit，切句後
-│   ├── aligned\           # 前處理完成資料集（config.json + dataset.jsonl）
-│   └── logs\              # 訓練與前處理 log
+├── scripts\               # 已建立：transcribe_ja.py / prepare_audio.py / verify_copy.py
+├── work\                  # 處理產物
+│   ├── raw_copy\          # ✅ 語料唯讀複本（SHA256 已驗證）
+│   ├── transcript\        # ✅ 日文逐字稿 JSON / TXT / summary.json
+│   ├── wav\               # ✅ 22050 Hz / mono / 16-bit 切句 + manifest.jsonl
+│   ├── aligned\           # （待建）前處理完成資料集（config.json + dataset.jsonl）
+│   └── logs\              # （待建）訓練與前處理 log
 ├── baseline\              # 改版前基準 6 句測試音檔，尚未建立
 ├── checkpoints\           # 微調 checkpoint，尚未建立
 ├── ab\                    # A/B 試聽資料夾，尚未建立
@@ -29,7 +30,7 @@ D:\claudeFile\20261212-piper-plus\
 └── *.md                   # 提示詞與規劃原始文件
 ```
 
-> `work\` 以下皆為規劃中的目錄，會在階段二實際建立。
+> `aligned\`、`logs\`、`baseline\`、`checkpoints\`、`ab\`、`export\` 仍為規劃中的目錄，會在需要時建立。
 > 一切處理產物必須放在專案資料夾內的子目錄，不得寫入 `voice\`。
 
 ---
@@ -80,7 +81,7 @@ D:\claudeFile\20261212-piper-plus\.venv\Scripts\python.exe -m pip install -r req
 | 階段 | 內容 | 狀態 |
 |---|---|---|
 | 一 | 環境檢查、語料評估、計畫與時間預估 | **已完成（2026-12-12）**；環境可訓，語料判定不適用 |
-| 二 | 環境套件安裝、基準音檔、前處理、品質篩選、逐字稿、切分 | 未開始（等待語料決定） |
+| 二 | 語料複本、逐字稿、轉檔切句、品質篩選、基準音檔 | **進行中**：逐字稿與切句量測已完成，基準音檔與套件安裝待語料決定 |
 | 三 | 微調訓練、checkpoint 監控、A/B 對照 | 未開始 |
 | 四 | 最佳 checkpoint 匯出 ONNX、A/B 資料夾、結案報告 | 未開始 |
 
@@ -93,16 +94,56 @@ D:\claudeFile\20261212-piper-plus\.venv\Scripts\python.exe -m pip install -r req
 
 ---
 
-## 5. 待確認事項（目前阻斷點）
+## 5. 目前狀態與待決策（2026-12-12 更新）
 
-1. **語料不適用**：`voice\` 現有 4 個 `.m4a`（AAC 44100 Hz 立體聲，合計 18.1 分鐘），
-   內容為第三方影片合輯：1 個歌曲 OP、2 個幾乎無間隙且 BGM 不斷（0% 靜音、能量動態僅約 8 dB）、
-   1 個片段合輯（動態 38.8 dB、靜音 4.6%）。Silero VAD 判定語音約 11.3 分鐘，含唱歌誤判。
-   扣除後可用的乾淨單人語料估計僅個位數分鐘，**遠低於 30 分鐘門檻**。
-2. **目標音色描述未填**：是否為「釘宮理恵的聲線」、要偏移多少，尚未確認。
-3. **逐字稿需下載模型**：本機無可用 Whisper 模型（`kotoba-whisper-v2.0-faster` 只有 refs 無實體），
-   產初稿需下載約 1.5 GB，**未經使用者同意不下載**。
-4. **授權風險**：語料為第三方影片轉錄的真實在世聲優聲音，授權不明。建議僅本機私用、成品不對外發布。
+### 已由使用者確認
+
+- **目標音色**：釘宮理恵的聲線。
+- **授權範圍**：僅私人使用，不商用、成品不對外發布。
+- **語料來源**：僅 `voice\` 內 4 個第三方影片轉錄的 `.m4a`（合計 18.1 分鐘），授權不明；
+  使用者表示需要更多語料會再找。
+
+### 階段二已完成的動作（全部唯讀處理，未安裝套件、未下載模型、未啟動訓練）
+
+| 產物 | 內容 |
+|---|---|
+| `work\raw_copy\` | 4 檔副本，SHA256 與 `voice\` 原檔逐檔相符（`scripts\verify_copy.py` 驗證） |
+| `work\transcript\` | 日文逐字稿：4 份 JSON（含 word 時間戳）+ TXT + `summary.json` |
+| `work\wav\` | 235 個切句 WAV（22050 Hz / mono / 16-bit，峰值正規化 -0.45 dBFS）+ `manifest.jsonl` |
+| `scripts\transcribe_ja.py` | 借用 `20261017-whisper-subs` 的 conda 環境與本機 large-v3 快取，離線執行 |
+| `scripts\prepare_audio.py` | 重採樣、切句、正規化、品質量測與 pass/flag/reject 判定 |
+| `scripts\verify_copy.py` | 原檔與副本的 SHA256 比對 |
+
+> 不使用 whisper-subs 的 `transcribe.py`：其 `config.json` 固定啟用 OpenCC `s2twp`
+> （會把日文漢字改寫成繁體，例：国→國），且 `initial_prompt` 為「繁體中文。」會干擾日文解碼。
+
+### 量測結果
+
+| 檔案 | 時長 | VAD 後語音 | 段數 | 1–10s 內 | 疑似非語音 >0.6 |
+|---|---|---|---|---|---|
+| 1 歌曲 OP | 90.1 s | 2.7 s | 1 | 1 | 0 |
+| 2 15選 | 60.1 s | 52.2 s | 10 | 8 | 0 |
+| 3 名言合輯 | 590.8 s | 513.2 s | 146 | 126 | 90 |
+| 4 排行榜 | 346.0 s | 277.2 s | 78 | 68 | 53 |
+
+切句篩選：**pass 33 句（1.93 分鐘）／flag 170 句（8.96 分鐘）／reject 32 句（3.20 分鐘）**。
+flag 主因：能量過於平穩疑似 BGM 125 句、疑似非語音 143 句、原始溢位 27 句。
+
+### 關鍵問題（阻斷訓練）
+
+1. **pass 的 33 句多數不是釘宮理恵**：乾淨無 BGM 的段落正是旁白主持人
+   （「こんにちは、典役JKのさくらです」「今日も声優ボイスを紹介していきたいと思います」等），
+   屬於另一位說話人。
+2. **釘宮理恵的台詞幾乎都帶 BGM／音效**：動畫台詞片段能量動態低（`energy_std_db < 6`），
+   強行使用會把背景樂學進音色。
+3. **可用語料遠低於 30 分鐘門檻**：真正「乾淨 + 正確說話人」的量需人工試聽才能確定，
+   目前上界約 1.93 分鐘。
+
+### 待決策
+
+1. 是否繼續尋找更乾淨的釘宮理恵語料（朗讀、廣播、CD 特典等單人無 BGM 來源）。
+2. 是否改用可自由使用的日文聲音來源，避開真實聲優聲音的授權風險。
+3. 在語料未達標前，**不啟動微調訓練**（依專案規範第 2 條）。
 
 ---
 
@@ -173,3 +214,6 @@ python -m piper_train --dataset-dir work\aligned `
 | 2026-12-12 | 完成階段一環境檢查與語料評估，產出本文件 |
 | 2026-12-12 | `requirements.txt` 依上游 `v2.0.0` pyproject 與 PyPI `piper-plus==2.0.0` 寫入「規劃中依賴」，**尚未安裝** |
 | 2026-12-12 | 新增 `.gitignore`（忽略 `.venv\`、`voice\`、`work\`、checkpoint/ONNX/WAV 等大型產物與 `.env`） |
+| 2026-12-12 | 建立 `scripts\`、`work\raw_copy\`、`work\transcript\`，複製語料副本並以 SHA256 驗證 |
+| 2026-12-12 | 以 whisper-subs 環境 + 本機 large-v3 離線完成日文逐字稿（未下載任何模型） |
+| 2026-12-12 | 完成轉 22050 Hz 單聲道 16-bit、依逐字稿切句、峰值正規化與品質量測（235 句，pass 33 / flag 170 / reject 32） |
