@@ -1,0 +1,62 @@
+# ---------------------------------------------------------------------------
+# requirements.txt — 20261212-piper-plus
+#
+# 狀態：規劃中，【尚未安裝】。專案 .venv（Python 3.12.7）目前僅含 pip。
+# 產生方式：手動抄錄自下列來源，非 pip freeze
+#   - GitHub ayutaz/piper-plus tag v2.0.0 的根 pyproject.toml 與 src/python/pyproject.toml
+#   - PyPI piper-plus==2.0.0 / piper-plus-g2p==0.4.0 的 requires_dist
+#   日期：2026-12-12
+#
+# 安裝前請先確認語料可用（見 PROJECT.md 第 5 節）：
+#   .venv\Scripts\python.exe -m pip install -r requirements.txt
+# 預估下載量約 3–5 GB（主要為 torch cu128）。
+# ---------------------------------------------------------------------------
+
+# torch / torchaudio 必須取 cu128 建置（上游 uv 設定為 explicit index）。
+# 若解析到 CPU 版導致 cuda.is_available()==False，改用下面的 --index-url 先行安裝：
+#   .venv\Scripts\python.exe -m pip install torch==2.11.0 torchaudio==2.11.0 ^
+#     --index-url https://download.pytorch.org/whl/cu128
+--extra-index-url https://download.pytorch.org/whl/cu128
+
+# --- piper-plus 訓練核心（PyPI 無此套件，必須從 Git 取得，鎖定 tag）---------
+piper-train @ git+https://github.com/ayutaz/piper-plus.git@v2.0.0#subdirectory=src/python
+
+# --- piper-plus 推論與 G2P（官方 PyPI，MIT）--------------------------------
+piper-plus==2.0.0
+piper-plus-g2p[all]==0.4.0
+
+# --- 訓練依賴（版本下限抄自上游 pyproject.toml）---------------------------
+torch==2.11.0
+torchaudio==2.11.0
+pytorch-lightning>=2.6.5
+torchmetrics>=1.9.0
+numpy<2.5
+scipy>=1.17.1
+librosa>=0.11.0
+soxr>=1.1.0
+soundfile>=0.14.0
+transformers>=4.50.0,<5
+onnx>=1.22.0
+onnxruntime>=1.28.0
+onnxsim-prebuilt
+onnxscript>=0.7.1
+pyopenjtalk-plus>=0.4.1.post8
+mecab-python3>=1.0
+unidic-lite>=1.0
+pypinyin>=0.55.0
+inflect>=0.3.1
+nltk>=3.10.4
+joblib>=1.5.0
+tensorboard>=2.21.0
+wandb>=0.28.1
+tqdm>=4.70.0
+einops>=0.7
+numba>=0.66.0
+matplotlib>=3.11.1
+seaborn>=0.13
+pyyaml>=6.0.3
+cython>=3.2.9
+huggingface-hub>=0.36.2,<1.0
+
+# --- 階段二逐字稿（選用；若改用 20261017-whisper-subs 專案則可移除）--------
+# faster-whisper>=1.2.1
