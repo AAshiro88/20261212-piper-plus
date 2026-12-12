@@ -44,9 +44,12 @@ def version_label(folder: str) -> str:
         return "原版 tsukuyomi"
     if folder in ZS_LABELS:
         return ZS_LABELS[folder]
+    match = re.fullmatch(r"base_epoch(\d+)", folder)
+    if match:
+        return f"二次訓練 {match.group(1)}"
     match = re.fullmatch(r"epoch(\d+)", folder)
     if match:
-        return f"epoch {match.group(1)}"
+        return f"一次訓練 {match.group(1)}"
     return folder
 
 
@@ -55,10 +58,13 @@ def version_sort_key(folder: str) -> tuple[int, int, str]:
         return (0, 0, folder)
     if folder in ZS_LABELS:
         return (1, list(ZS_LABELS).index(folder), folder)
-    match = re.fullmatch(r"epoch(\d+)", folder)
+    match = re.fullmatch(r"base_epoch(\d+)", folder)
     if match:
         return (2, int(match.group(1)), folder)
-    return (3, 0, folder)
+    match = re.fullmatch(r"epoch(\d+)", folder)
+    if match:
+        return (3, int(match.group(1)), folder)
+    return (4, 0, folder)
 
 
 def collect_versions() -> list[dict]:
