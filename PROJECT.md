@@ -253,5 +253,8 @@ python -m piper_train --dataset-dir work\aligned `
 | 2026-12-12 | **使用者試聽判定：微調結果「聲音完全不像、機械音重，僅 epoch099 較乾淨」**；使用者提議從零訓練，經說明（12.5 分鐘從零訓練 VITS 不成語言）後改走兩步：①零樣本克隆實驗（免訓練）②若不足再從 zs-v1 base（非 tsukuyomi）重訓。診斷：語料混合多角色（露易絲/夏娜/大河等）導致音色平均化、雙重微調放大雜訊、小語料過擬合（199+ 機械音變重）、停用 WavLM 判別器犧牲感知品質 |
 | 2026-12-12 | 使用者選定：目標＝「不分角色，像釘宮就好」；先跑零樣本。下載 zs-v1 bundle（`train\zs\`：base.onnx 40.7MB FP16、campplus.onnx 28.3MB、config.json），新增 `scripts\make_zs_samples.py`：以 CAM++ 從 3 個不同能量型參考音檔（f05_n0027 氣勢／f05_n0001 中性／f05_n0041 輕柔）抽取聲紋，合成 3 參考 × 6 句 = 18 句，輸出 `train\ab\zs_refA|B|C\` |
 | 2026-12-12 | 試聽頁更新為 9 版本（原版＋零樣本×3＋微調×5），零樣本欄排於原版旁供直接對照 |
+| 2026-12-12 | **二次訓練試聽判定：base_epoch199 日文最像釘宮；中文有雜音（原因待查，疑似 emb_lang 統一或 fp16）**。新增即時訓練進度工具 `scripts\train_progress.py`＋`train\progress.bat`（處理 PS *>> UTF-16LE 混合編碼 log 的解析；epoch 以 batch-info 行數換算，tqdm 行被緩衝不可靠） |
+| 2026-12-12 | 使用者提出將 rainbow-fart 語音包裝進大肥魚 Live2D 頁面（muse-app-collection）。結論：60 句錄音可作「固定語音台詞庫」（約 3MB、同源打包、需 ASCII 檔名），非 TTS 模型不能取代合成管線；`base_epoch199\model.onnx`（38.2MB FP16）與頁面 piper 規格相同可整顆替換。新增 `scripts\make_app_voicepack.py` → `train\app_voicepack\`（rf_NN.mp3 ×60＋lines.json 台詞對照＋README）；真人錄音授權不明，頁面公開時不可包含 |
+| 2026-12-12 | 新增結果總結文件 `RESULTS.md`（全部實驗彙整版：語料、兩次訓練、零樣本、A/B、Live2D 整合、踩坑、產物索引、下一步）；PROJECT.md 保留為逐步操作紀錄 |
 | 2026-12-12 | **零樣本試聽判定：參考B（中性）日文「比較正常」，中文不可用**；使用者結論「中日一起的話原版比較好」。診斷：官方文件明載 base「未知說話者轉寫不完全」，日文參考聲紋套到中文音素即崩 |
 | 2026-12-12 | 第二次訓練（照上游 tsukuyomi 配方）：起點改 `train\zs\base.ckpt`（323,378,981 bytes 與官方記錄一致，多說話者→單說話者轉移、自動凍結 DP）、**WavLM 判別器開啟**（batch 4、VRAM 5.2/8GB）、LR 2e-5、500 epochs、checkpoint 每 25 存至 `train\output_base\`；驗證 tsukuyomi 與 base 的音素表完全一致，直接重用 `work\dataset_ft`。腳本 `train\run_train_base.ps1`、log `train\train_base.log`。當前交付策略：純日文用零樣本參考B，中日用原版，待本次訓練 A/B 結果再定 |
