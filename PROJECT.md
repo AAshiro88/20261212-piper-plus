@@ -256,5 +256,6 @@ python -m piper_train --dataset-dir work\aligned `
 | 2026-12-12 | **二次訓練試聽判定：base_epoch199 日文最像釘宮；中文有雜音（原因待查，疑似 emb_lang 統一或 fp16）**。新增即時訓練進度工具 `scripts\train_progress.py`＋`train\progress.bat`（處理 PS *>> UTF-16LE 混合編碼 log 的解析；epoch 以 batch-info 行數換算，tqdm 行被緩衝不可靠） |
 | 2026-12-12 | 使用者提出將 rainbow-fart 語音包裝進大肥魚 Live2D 頁面（muse-app-collection）。結論：60 句錄音可作「固定語音台詞庫」（約 3MB、同源打包、需 ASCII 檔名），非 TTS 模型不能取代合成管線；`base_epoch199\model.onnx`（38.2MB FP16）與頁面 piper 規格相同可整顆替換。新增 `scripts\make_app_voicepack.py` → `train\app_voicepack\`（rf_NN.mp3 ×60＋lines.json 台詞對照＋README）；真人錄音授權不明，頁面公開時不可包含 |
 | 2026-12-12 | 新增結果總結文件 `RESULTS.md`（全部實驗彙整版：語料、兩次訓練、零樣本、A/B、Live2D 整合、踩坑、產物索引、下一步）；PROJECT.md 保留為逐步操作紀錄 |
+| 2026-12-12 | 二次訓練完整收尾（500/500 epochs、耗時約 3.3 小時）。匯出 `base_epoch499`（last.ckpt）與 `base_epoch199_nounify`（`--no-unify-emb-lang`，中文雜音實驗：讓中文沿用 base 原生語言向量）加入試聽頁，試聽頁共 17 版本 |
 | 2026-12-12 | **零樣本試聽判定：參考B（中性）日文「比較正常」，中文不可用**；使用者結論「中日一起的話原版比較好」。診斷：官方文件明載 base「未知說話者轉寫不完全」，日文參考聲紋套到中文音素即崩 |
 | 2026-12-12 | 第二次訓練（照上游 tsukuyomi 配方）：起點改 `train\zs\base.ckpt`（323,378,981 bytes 與官方記錄一致，多說話者→單說話者轉移、自動凍結 DP）、**WavLM 判別器開啟**（batch 4、VRAM 5.2/8GB）、LR 2e-5、500 epochs、checkpoint 每 25 存至 `train\output_base\`；驗證 tsukuyomi 與 base 的音素表完全一致，直接重用 `work\dataset_ft`。腳本 `train\run_train_base.ps1`、log `train\train_base.log`。當前交付策略：純日文用零樣本參考B，中日用原版，待本次訓練 A/B 結果再定 |

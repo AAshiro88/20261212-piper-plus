@@ -12,7 +12,8 @@
 
 param(
     [Parameter(Mandatory = $true)][string]$Checkpoint,
-    [string]$Name = "test"
+    [string]$Name = "test",
+    [switch]$NoUnify   # export without emb_lang unification (zh-noise experiment)
 )
 
 $ErrorActionPreference = "Stop"
@@ -33,7 +34,10 @@ $env:PYTHONIOENCODING = "utf-8"
 $env:CUDA_VISIBLE_DEVICES = "-1"   # hide all GPUs -> export / inference on CPU
 
 # 1) export checkpoint -> ONNX (FP16, EMA + stochastic, emb_lang unified automatically)
-& $venvPython -m piper_train.export_onnx $Checkpoint (Join-Path $abDir "model.onnx")
+$exportArgs = @("-m", "piper_train.export_onnx")
+if ($NoUnify) { $exportArgs += "--no-unify-emb-lang" }
+$exportArgs += @($Checkpoint, (Join-Path $abDir "model.onnx"))
+& $venvPython @exportArgs
 if ($LASTEXITCODE -ne 0) { throw "export_onnx failed" }
 
 $configSource = Join-Path $abDir "model.onnx.json"
